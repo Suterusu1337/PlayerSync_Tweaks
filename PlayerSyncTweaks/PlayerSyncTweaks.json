@@ -1,0 +1,10 @@
+{
+  "Author": "The PlayerSync Team",
+  "Name": "PlayerSync Tweaks",
+  "InternalName": "PlayerSyncTweaks",
+  "Punchline": "Experimental tweaks for PlayerSync.",
+  "Description": "Experimental tweaks for PlayerSync.",
+  "ApplicableVersion": "any",
+  "Tags": [ "customization", "playersync" ],
+  "RepoUrl": "https://github.com/Suterusu1337/PlayerSync_Tweaks"
+}
