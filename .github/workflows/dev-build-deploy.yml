@@ -1,0 +1,43 @@
+# This workflow will build a .NET project
+# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
+# https://github.com/goatcorp/dalamud-distrib/raw/refs/heads/main/latest.zip
+
+name: Build & Deploy to Dev
+
+on:
+  push:
+    branches: [ "dev-live" ]
+
+
+jobs:
+  dev-build-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Download Dalamud binaries
+        run: curl --output /home/runner/dalamud-distrib.zip -L "https://github.com/goatcorp/dalamud-distrib/raw/refs/heads/main/stg/latest.zip"
+      - name: Extract Dalamud binaries
+        run: mkdir -p /home/runner/.xlcore/dalamud/Hooks/dev && unzip /home/runner/dalamud-distrib.zip -d /home/runner/.xlcore/dalamud/Hooks/dev
+      - name: List dalamud files
+        run: ls /home/runner/.xlcore/dalamud/Hooks/dev
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore dependencies
+        run: dotnet restore PlayerSyncTweaks.sln --locked-mode -p:Platform=x64
+      - name: Build
+        run: dotnet build PlayerSyncTweaks.sln --configuration Release --no-restore -p:Platform=x64
+        env:
+          DALAMUD_HOME: /home/runner/.xlcore/dalamud/Hooks/dev
+      - name: Prepare artifact
+        run: unzip PlayerSyncTweaks/bin/x64/Release/win-x64/PlayerSyncTweaks/latest.zip -d PlayerSyncTweaks/bin/x64/Release/win-x64/PlayerSyncTweaks/PlayerSyncTweaks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlayerSyncTweaks
+          path: PlayerSyncTweaks/bin/x64/Release/win-x64/PlayerSyncTweaks/PlayerSyncTweaks/
+      - name: Deploy plugin to dev environment
+        run: >
+          curl --fail-with-body --header "X-Deploy-Secret: ${{ secrets.DEPLOY_DEV_SECRET }}" --header "Content-Type: application/zip" --request POST --data-binary "@PlayerSyncTweaks/bin/x64/Release/win-x64/PlayerSyncTweaks/latest.zip" https://sync.playersync.dev/redux/deploy/plugin/PlayerSyncTweaks/stable
