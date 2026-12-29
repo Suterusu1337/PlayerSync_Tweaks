@@ -4,6 +4,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Penumbra.Api.Enums;
 using Penumbra.Api.IpcSubscribers;
+using Penumbra.Api.Wrappers;
 using PlayerSyncTweaks.Configuration;
 using System;
 
@@ -11,10 +12,11 @@ namespace PlayerSyncTweaks.Interop.Ipc;
 
 internal sealed class IpcCallerAudio : IDisposable
 {
+    private readonly IDalamudPluginInterface _pi;
     private readonly IObjectTable _objects;
     private readonly ICondition _condition;
     private readonly IGameLifecycle _lifecycle;
-    private readonly GetCollectionForObject _collection;
+    private readonly CollectionManagerWrapper _collections = new();
     private readonly ResolveGameObjectPath _path;
     private readonly GetGameObjectFromDrawObjectFunc _resolver;
     private readonly Glamourer.Api.IpcSubscribers.AutoReloadGearEnabled _reload;
@@ -29,21 +31,25 @@ internal sealed class IpcCallerAudio : IDisposable
 
     public IpcCallerAudio(IDalamudPluginInterface pi, IObjectTable objects, ICondition condition, IGameLifecycle lifecycle, TweaksConfigService config)
     {
+        _pi = pi;
         _objects = objects;
         _condition = condition;
         _lifecycle = lifecycle;
-        _collection = new(pi);
         _path = new(pi);
         _resolver = new(pi);
         _reload = new(pi);
         _initialized = Initialized.Subscriber(pi, Refresh);
-        _disposed = Disposed.Subscriber(pi, () => _resolve = null);
+        _disposed = Disposed.Subscriber(pi, () =>
+        {
+            _resolve = null;
+            _collections.Disconnect();
+        });
         _gearInitialized = Glamourer.Api.IpcSubscribers.Initialized.Subscriber(pi, Refresh);
         _gearDisposed = Glamourer.Api.IpcSubscribers.Disposed.Subscriber(pi, () => _autoReload = false);
         _reloadChanged = Glamourer.Api.IpcSubscribers.AutoReloadGearChanged.Subscriber(pi, enabled => _autoReload = enabled);
         _settings = ModSettingChanged.Subscriber(pi, (change, _, _, _) =>
         {
-            if (change == ModSettingChange.Setting || change == ModSettingChange.TemporarySetting && config.Current.IncludeTemporaryPenumbraSettings)
+            if (change is ModSettingChange.EnableState or ModSettingChange.Setting || change == ModSettingChange.TemporarySetting && config.Current.IncludeTemporaryPenumbraSettings)
             {
                 TrackSelected?.Invoke();
             }
@@ -62,9 +68,7 @@ internal sealed class IpcCallerAudio : IDisposable
 
     public bool UsesCollectionOnFramework(ushort index, Guid collection)
     {
-        var (valid, _, effective) = _collection.Invoke(index);
-
-        return valid && effective.Id == collection;
+        return (_collections.HasAdapter || _collections.Reconnect(_pi)) && _collections.ObjectCollectionId(index).Identifier == collection;
     }
 
     public void Refresh()
@@ -96,6 +100,7 @@ internal sealed class IpcCallerAudio : IDisposable
         _reloadChanged.Dispose();
         _initialized.Dispose();
         _disposed.Dispose();
+        _collections.Dispose();
         _resolve = null;
     }
 }
