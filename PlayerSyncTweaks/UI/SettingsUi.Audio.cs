@@ -61,13 +61,14 @@ public sealed partial class Plugin
                     _uiShared.DrawHelpText("Auto play song on track selection in Penumbra without needing to redraw self.");
                     UiSharedService.TextWrapped("While your emote is active, selecting a track in Penumbra starts it for you and your pairs without a manual redraw.");
 
-                    Ui.AddVerticalSpace(5);
                     bool temporary = config.IncludeTemporaryPenumbraSettings;
-                    if (ImGui.Checkbox("Include temporary settings for Penumbra mod options", ref temporary))
+                    if (ImGui.Checkbox("Trigger updates when temporary mod settings change", ref temporary))
                     {
                         config.IncludeTemporaryPenumbraSettings = temporary;
                         _config.Save();
                     }
+
+                    _uiShared.DrawHelpText("Enabling this will trigger mod updates to sync to other players when using temporary mod settings.");
                 }
 
                 Ui.AddVerticalSpace(5);
