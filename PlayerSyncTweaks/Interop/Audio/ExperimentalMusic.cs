@@ -389,14 +389,8 @@ internal sealed partial class ExperimentalMusic : IDisposable
                 }
             }
 
-            foreach (var pair in _active)
-            {
-                pair.ClearPlayback();
-            }
-
+            ClearPairPlayback();
             _localCues.Clear();
-            _active.Clear();
-            _emitters.Clear();
         }
 
         _playTimelineSound.TrySetEnabled(false, _logger);
@@ -405,6 +399,17 @@ internal sealed partial class ExperimentalMusic : IDisposable
         _drawEffect.TrySetEnabled(false, _logger);
         _playCue.TrySetEnabled(false, _logger);
         _destroyEmitter.TrySetEnabled(false, _logger);
+    }
+
+    private void ClearPairPlayback()
+    {
+        foreach (var pair in _active)
+        {
+            pair.ClearPlayback();
+        }
+
+        _active.Clear();
+        _emitters.Clear();
     }
 
     private void OnTrackSelection()

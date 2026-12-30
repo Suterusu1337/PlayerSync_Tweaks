@@ -33,13 +33,7 @@ internal sealed partial class ExperimentalMusic
         lock (_gate)
         {
             _localCues.Clear();
-            _emitters.Clear();
-            foreach (var pair in _active)
-            {
-                pair.ClearPlayback();
-            }
-
-            _active.Clear();
+            ClearPairPlayback();
             QueuePublish();
         }
     }
