@@ -47,7 +47,7 @@ public sealed partial class Plugin
             _uiShared = new(pi);
             Size = new Vector2(1000, 840);
             SizeCondition = ImGuiCond.FirstUseEver;
-            SizeConstraints = new WindowSizeConstraints { MinimumSize = new(1000, 450), MaximumSize = new(float.MaxValue) };
+            SizeConstraints = new WindowSizeConstraints { MinimumSize = new(1000, 840), MaximumSize = new(1000, 2000) };
             NavItems = [("SETTINGS", [new(Page.Experimental, "Experimental", DrawPerformanceSettings, FontAwesomeIcon.TachometerAlt)])];
             _performanceTabs = [new("Audio Handler", DrawAudioHandler), new("Display Priority", DrawDisplay), new("Mitigations", DrawMitigations)];
         }

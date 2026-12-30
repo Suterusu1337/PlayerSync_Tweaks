@@ -1,4 +1,5 @@
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Sound;
 using System;
 using System.Collections.Generic;
@@ -23,15 +24,7 @@ internal sealed partial class ExperimentalMusic
         [FieldOffset(0x38)] public byte* Path;
     }
 
-    private volatile nint _localActor;
-
-    private void OnLogin() => _localActor = _ipc.LocalPlayer?.Address ?? 0;
-
-    private void OnLogout(int type, int code)
-    {
-        _localActor = 0;
-        ClearZoneCues();
-    }
+    private void OnLogout(int type, int code) => ClearZoneCues();
 
     private void OnTerritoryChanged(uint territory) => ClearZoneCues();
 
@@ -317,7 +310,7 @@ internal sealed partial class ExperimentalMusic
             // the audio callback can run off the framework thread
             if (!_pairsByActor.TryGetValue(actor, out var pair))
             {
-                if (actor == _localActor && !_localCues.ContainsKey(address))
+                if (actor == (nint)Control.GetLocalPlayer() && !_localCues.ContainsKey(address))
                 {
                     _localCues.Add(address, new(null, address, gamePath.ToString()));
                 }
