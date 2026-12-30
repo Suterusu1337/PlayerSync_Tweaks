@@ -52,30 +52,23 @@ public sealed class UiTheme()
 
     public IDisposable PushWindowStyle()
     {
-        var d3 = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, UiScale.ScaledFloat(RadiusSm));
-        var d4 = ImRaii.PushStyle(ImGuiStyleVar.ScrollbarRounding, UiScale.ScaledFloat(RadiusSm));
-        var d5 = ImRaii.PushStyle(ImGuiStyleVar.GrabRounding, UiScale.ScaledFloat(RadiusSm));
+        var radius = UiScale.ScaledFloat(RadiusSm);
+        var styles = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, radius);
+        styles.Push(ImGuiStyleVar.ScrollbarRounding, radius);
+        styles.Push(ImGuiStyleVar.GrabRounding, radius);
+        styles.Push(ImGuiStyleVar.ItemSpacing, UiScale.ScaledVector(8, 4.5f));
+        styles.Push(ImGuiStyleVar.FramePadding, UiScale.ScaledVector(10, 6));
+        var colors = ImRaii.PushColor(ImGuiCol.WindowBg, WindowBg).Push(ImGuiCol.Border, Border).Push(ImGuiCol.Text, Text);
 
-        var d6 = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(UiScale.ScaledFloat(8), UiScale.ScaledFloat(4.5f)));
-        var d7 = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(UiScale.ScaledFloat(10), UiScale.ScaledFloat(6)));
-
-        var c1 = ImRaii.PushColor(ImGuiCol.WindowBg, WindowBg);
-        var c2 = ImRaii.PushColor(ImGuiCol.Border, Border);
-        var c3 = ImRaii.PushColor(ImGuiCol.Text, Text);
-
-        return new CompositeDisposable(d3, d4, d5, d6, d7, c1, c2, c3);
+        return new WindowStyle(styles, colors);
     }
 
-    private sealed class CompositeDisposable : IDisposable
+    private sealed class WindowStyle(IDisposable styles, IDisposable colors) : IDisposable
     {
-        private readonly IDisposable[] _items;
-        public CompositeDisposable(params IDisposable[] items) => _items = items;
         public void Dispose()
         {
-            for (var i = _items.Length - 1; i >= 0; i--)
-            {
-                _items[i].Dispose();
-            }
+            colors.Dispose();
+            styles.Dispose();
         }
     }
 }

@@ -153,18 +153,12 @@ internal sealed partial class ExperimentalMusic
                 ResumeSongPlayback(cue);
             }
 
-            foreach (var pair in _active)
-            {
-                pair.ClearPlayback();
-            }
-
+            ClearPairPlayback();
             _manual = string.Empty;
             _djs = [];
-            _active.Clear();
             _pairs.Clear();
             _pairsByActor.Clear();
             _pairsByIndex.Clear();
-            _emitters.Clear();
         }
     }
 
