@@ -49,7 +49,7 @@ public sealed partial class Plugin : IAsyncDalamudPlugin
         await _config.StartAsync(cancellationToken).ConfigureAwait(false);
         _ipc.Start();
         _windows.AddWindow(_settings);
-        var command = new CommandInfo((_, _) => Toggle()) { HelpMessage = "Open PlayerSync Tweaks settings" };
+        var command = new CommandInfo((_, _) => Toggle()) { HelpMessage = "Open PlayerSync Tweaks" };
         _ownsPst = _commands.AddHandler("/pst", command);
         _ownsTweaks = _commands.AddHandler("/ptweaks", command);
         _pi.UiBuilder.OpenConfigUi += OpenSettings;

@@ -123,7 +123,7 @@ internal sealed partial class ExperimentalMusic : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        _connected = false;
+        Disconnect();
         _playerSync.ResourceAvailabilityChanged -= OnConnectionChanged;
         _config.Reloaded -= OnSettingsChanged;
         _stop.Cancel();
@@ -157,11 +157,9 @@ internal sealed partial class ExperimentalMusic : IDisposable
 
             _destroyEmitter.Enable();
             _playCue.Enable();
-            _clientState.Login += OnLogin;
             _clientState.TerritoryChanged += OnTerritoryChanged;
             _clientState.Logout += OnLogout;
             _ipc.TrackSelected += OnTrackSelection;
-            OnLogin();
             _ready = true;
             _logger.Verbose("[MUSIC] AVFX sound routing ready");
         }
@@ -376,7 +374,6 @@ internal sealed partial class ExperimentalMusic : IDisposable
     private void Stop()
     {
         _ipc.TrackSelected -= OnTrackSelection;
-        _clientState.Login -= OnLogin;
         _clientState.Logout -= OnLogout;
         _clientState.TerritoryChanged -= OnTerritoryChanged;
         lock (_gate)

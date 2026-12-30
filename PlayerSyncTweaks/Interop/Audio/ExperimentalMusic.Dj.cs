@@ -21,9 +21,10 @@ internal sealed partial class ExperimentalMusic
     private bool _playbackPending;
     private bool _publishPending;
     private Func<ulong, bool>? _priority;
+    private volatile Func<string>? _clearLabel;
 
     public string Manual => _manual;
-    public string ClearLabel { get => Volatile.Read(ref field); private set => Volatile.Write(ref field, value); } = "Clear Sync DJ";
+    public string ClearLabel => _clearLabel?.Invoke() ?? "Clear Sync DJ";
 
     public void ToggleDj(string uid)
     {
@@ -55,12 +56,22 @@ internal sealed partial class ExperimentalMusic
         OnSettingsChanged();
     }
 
+    private void Disconnect()
+    {
+        lock (_gate)
+        {
+            _connected = false;
+            _playerSync.PriorityPair = null;
+            _priority = null;
+            _clearLabel = null;
+        }
+    }
+
     private async Task OnConnectionChanged(bool connected)
     {
         if (_connected)
         {
-            _connected = false;
-            _playerSync.PriorityPair = null;
+            Disconnect();
             await _framework.RunOnFrameworkThread(() =>
             {
                 if (!_disposed)
@@ -84,6 +95,11 @@ internal sealed partial class ExperimentalMusic
 
     private void OnRedrawChanged(bool enabled, bool disabled)
     {
+        if (_ready && _redraw == enabled && _redrawHooksDisabled == disabled)
+        {
+            return;
+        }
+
         _redraw = enabled;
         _redrawHooksDisabled = disabled;
         OnSettingsChanged();
@@ -199,6 +215,7 @@ internal sealed partial class ExperimentalMusic
         lock (_publishLock)
         {
             HashSet<string> djs = new(StringComparer.Ordinal);
+            Func<ulong, bool>? priority;
             string manual;
             bool enabled;
             lock (_gate)
@@ -228,7 +245,8 @@ internal sealed partial class ExperimentalMusic
                 }
 
                 _djs = djs;
-                _playerSync.PriorityPair = djs.Count == 0 ? null : _priority;
+                priority = _priority;
+                _playerSync.PriorityPair = djs.Count == 0 ? null : priority;
             }
 
             if (_playerSync.Tweaks is not { } client)
@@ -243,8 +261,18 @@ internal sealed partial class ExperimentalMusic
                 var users = new string[djs.Count];
                 djs.CopyTo(users);
                 client.SetPriorityPairs(users, muted ? ".scd" : string.Empty);
-                ClearLabel = client.SetPairAction(FontAwesomeIcon.Music, "Set as active DJ", "Clear active DJ", "Clear Sync DJ",
+                var clearLabel = client.SetPairAction(FontAwesomeIcon.Music, "Set as active DJ", "Clear active DJ", "Clear Sync DJ",
                     "Prioritize this pair as the active DJ. Only bpm*.scd and filenames listed in the Audio Handler are treated as music.", manual, enabled ? ToggleDj : null);
+                lock (_gate)
+                {
+                    if (!_connected || !ReferenceEquals(priority, _priority))
+                    {
+                        return;
+                    }
+
+                    _clearLabel = clearLabel;
+                }
+
                 if (enabled)
                 {
                     var sound = new PairRowItem(PairRowSlot.SoundActivity, muted ? FontAwesomeIcon.VolumeMute : FontAwesomeIcon.VolumeOff, muted ? ImGuiColors.DalamudRed : ImGuiColors.ParsedGreen,
