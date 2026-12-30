@@ -6,7 +6,7 @@ namespace PlayerSyncTweaks.Interop;
 
 internal static class HookExtensions
 {
-    public static bool TrySetEnabled<T>(this Hook<T>? hook, bool enabled, IPluginLog logger) where T : Delegate
+    public static bool TrySetEnabled<T>(this Hook<T>? hook, bool enabled, IPluginLog logger, string? name = null) where T : Delegate
     {
         if (hook == null || hook.IsDisposed)
         {
@@ -28,7 +28,7 @@ internal static class HookExtensions
         }
         catch (Exception ex)
         {
-            logger.Warning(ex, "Could not set {hook} to enabled: {enabled}.", typeof(T).Name, enabled);
+            logger.Warning(ex, "Could not set {hook} to enabled: {enabled}.", name ?? typeof(T).Name, enabled);
 
             return false;
         }

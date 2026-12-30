@@ -126,33 +126,7 @@ internal sealed unsafe class ShaderBufferGuard : IDisposable
 
     public bool? IsEnabled => _hook?.IsEnabled;
 
-    public bool TrySetEnabled(bool enabled)
-    {
-        if (_hook == null || _hook.IsDisposed)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (enabled)
-            {
-                _hook.Enable();
-            }
-            else
-            {
-                _hook.Disable();
-            }
-
-            return _hook.IsEnabled == enabled;
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning(ex, "Could not set {hook} to enabled: {enabled}.", nameof(ShaderBufferGuard), enabled);
-
-            return false;
-        }
-    }
+    public bool TrySetEnabled(bool enabled) => _hook.TrySetEnabled(enabled, _logger, nameof(ShaderBufferGuard));
 
     private static bool MatchesCode(ISigScanner scanner, nint address, int length, string expectedHash, int start = 0)
     {

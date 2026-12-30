@@ -48,7 +48,7 @@ public static class UiNav
 
                 foreach (var item in items)
                 {
-                    var isSelected = Convert.ToInt32(item.Id) == Convert.ToInt32(selectedNavItem.Id);
+                    var isSelected = EqualityComparer<TId>.Default.Equals(item.Id, selectedNavItem.Id);
 
                     using var disabled = ImRaii.Disabled(!item.Enabled);
                     using var id = ImRaii.PushId(Convert.ToInt32(item.Id));
@@ -57,9 +57,7 @@ public static class UiNav
                     var buttonHoverColor = isSelected ? new Vector4(theme.Primary.X, theme.Primary.Y, theme.Primary.Z, 0.28f) : theme.HoverOverlay;
                     var buttonActiveColor = isSelected ? new Vector4(theme.Primary.X, theme.Primary.Y, theme.Primary.Z, 0.34f) : theme.ActiveOverlay;
 
-                    using var buttonColorScoped = ImRaii.PushColor(ImGuiCol.Button, buttonColor);
-                    using var buttonHoverColorScoped = ImRaii.PushColor(ImGuiCol.ButtonHovered, buttonHoverColor);
-                    using var buttonActiveColorScoped = ImRaii.PushColor(ImGuiCol.ButtonActive, buttonActiveColor);
+                    using var buttons = ImRaii.PushColor(ImGuiCol.Button, buttonColor).Push(ImGuiCol.ButtonHovered, buttonHoverColor).Push(ImGuiCol.ButtonActive, buttonActiveColor);
 
                     using var rounding = ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, UiScale.ScaledFloat(theme.RadiusSm));
                     using var framePadding = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(UiScale.ScaledFloat(10), UiScale.ScaledFloat(8)));
@@ -88,27 +86,10 @@ public static class UiNav
                     if (item.Icon.HasValue)
                     {
                         var iconText = item.Icon.Value.ToIconString();
-                        Vector2 iconTextSize;
-
-                        if (iconFont != null)
-                        {
-                            using (iconFont.Push())
-                            {
-                                iconTextSize = ImGui.CalcTextSize(iconText);
-                            }
-
-                            var iconPosition = new Vector2(cursorX, itemCenterY - (iconTextSize.Y * 0.5f));
-                            using (iconFont.Push())
-                            {
-                                drawList.AddText(iconPosition, textColor, iconText);
-                            }
-                        }
-                        else
-                        {
-                            iconTextSize = ImGui.CalcTextSize(iconText);
-                            var iconPosition = new Vector2(cursorX, itemCenterY - (iconTextSize.Y * 0.5f));
-                            drawList.AddText(iconPosition, textColor, iconText);
-                        }
+                        using var font = iconFont?.Push();
+                        var iconTextSize = ImGui.CalcTextSize(iconText);
+                        var iconPosition = new Vector2(cursorX, itemCenterY - (iconTextSize.Y * 0.5f));
+                        drawList.AddText(iconPosition, textColor, iconText);
                         cursorX += iconBoxWidth + iconLabelGap;
                     }
                     var labelTextSize = ImGui.CalcTextSize(item.Label);
