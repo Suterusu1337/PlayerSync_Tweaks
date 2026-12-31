@@ -21,6 +21,7 @@ public sealed partial class Plugin
     {
         private enum Page { Experimental }
         private readonly IpcManager _ipc;
+        private readonly AnimationQueueGuard _animationQueue;
         private readonly ShaderBufferGuard _shader;
         private readonly VfxPoolGuard _vfx;
         private readonly ExperimentalMusic _music;
@@ -32,7 +33,8 @@ public sealed partial class Plugin
         private UiNav.NavItem<Page>? _selectedNavItem;
         private UiNav.Tab? _selectedTabPerformance;
 
-        public SettingsUi(IpcManager ipc, TweaksConfigService config, IDalamudPluginInterface pi, ShaderBufferGuard shader, VfxPoolGuard vfx, ExperimentalMusic music)
+        public SettingsUi(IpcManager ipc, TweaksConfigService config, IDalamudPluginInterface pi, AnimationQueueGuard animationQueue,
+            ShaderBufferGuard shader, VfxPoolGuard vfx, ExperimentalMusic music)
 #if DEBUG
             : base($"PlayerSync Tweaks Dev Build ({typeof(Plugin).Assembly.GetName().Version})###PlayerSyncTweaks")
 #else
@@ -40,6 +42,7 @@ public sealed partial class Plugin
 #endif
         {
             _ipc = ipc;
+            _animationQueue = animationQueue;
             _shader = shader;
             _vfx = vfx;
             _music = music;
@@ -71,6 +74,13 @@ public sealed partial class Plugin
 
         private void DrawPerformanceSettings()
         {
+            if (!_ipc.PlayerSyncActive)
+            {
+                UiSharedService.TextWrapped(IpcManager.Requirement);
+
+                return;
+            }
+
             _selectedTabPerformance = UiNav.DrawTabsUnderline(_theme, _performanceTabs, _selectedTabPerformance);
             using var child = ImRaii.Child("##panel", Vector2.Zero, false);
             _uiShared.BigText(_selectedTabPerformance.Label);
@@ -110,14 +120,17 @@ public sealed partial class Plugin
 
         private void DrawMitigations()
         {
-            if (!_ipc.GuardsAvailable)
-            {
-                UiSharedService.TextWrapped("These guards are managed by your current version of PlayerSync.");
+            UiSharedService.TextWrapped("These protections help prevent game crashes. Changes apply immediately. Leave them enabled unless you are troubleshooting.");
 
-                return;
+            Ui.AddVerticalSpace(5);
+            if (DrawMitigationCheckbox("Animation queue guard", _animationQueue.IsEnabled, out var queueEnabled) && _animationQueue.TrySetEnabled(queueEnabled))
+            {
+                _config.Current.EnableAnimationQueueGuard = queueEnabled;
+                _config.Save();
             }
 
-            UiSharedService.TextWrapped("These protections help prevent game crashes. Changes apply immediately. Leave them enabled unless you are troubleshooting.");
+            _uiShared.DrawHelpText("Prevents animations with a missing resource handle from entering the queue. Other animations continue loading normally.");
+
             Ui.AddVerticalSpace(5);
             if (DrawMitigationCheckbox("Shader buffer guard", _shader.IsEnabled, out var shaderEnabled) && _shader.TrySetEnabled(shaderEnabled))
             {

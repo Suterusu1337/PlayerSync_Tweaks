@@ -101,7 +101,8 @@ public sealed class TweaksConfigService(IDalamudPluginInterface pi, IPluginLog l
             _current = updated;
             Reloaded?.Invoke();
 
-            if (previous.EnableShaderBufferGuard != updated.EnableShaderBufferGuard || previous.EnableVfxPoolGuard != updated.EnableVfxPoolGuard)
+            if (previous.EnableAnimationQueueGuard != updated.EnableAnimationQueueGuard || previous.EnableShaderBufferGuard != updated.EnableShaderBufferGuard
+                || previous.EnableVfxPoolGuard != updated.EnableVfxPoolGuard)
             {
                 GuardsChanged?.Invoke();
             }

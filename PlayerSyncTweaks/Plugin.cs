@@ -18,6 +18,7 @@ public sealed partial class Plugin : IAsyncDalamudPlugin
     private readonly ICommandManager _commands;
     private readonly IFramework _framework;
     private readonly IpcManager _ipc;
+    private readonly AnimationQueueGuard _animationQueue;
     private readonly ShaderBufferGuard _shader;
     private readonly VfxPoolGuard _vfx;
     private readonly ExperimentalMusic _music;
@@ -29,19 +30,20 @@ public sealed partial class Plugin : IAsyncDalamudPlugin
     private bool _ownsTweaks;
 
     public Plugin(IDalamudPluginInterface pi, ICommandManager commands, IFramework framework, IGameInteropProvider interop, IPluginLog log,
-        ISigScanner scanner, IObjectTable objects, ICondition condition, INotificationManager notifications, IClientState clientState, IGameLifecycle lifecycle)
+        ISigScanner scanner, IObjectTable objects, ICondition condition, INotificationManager notifications, IClientState clientState, IGameLifecycle lifecycle, IChatGui chat)
     {
         _pi = pi;
         _commands = commands;
         _framework = framework;
         _config = new(pi, log);
-        _ipc = new(pi, framework, interop, _config, log, notifications);
+        _ipc = new(pi, framework, interop, _config, log, notifications, chat);
+        _animationQueue = new(log, interop, scanner);
         _shader = new(log, interop, scanner);
         _vfx = new(log, interop, framework, objects, condition, _ipc, new IpcCallerPenumbra(pi, log));
         _music = new(_ipc, new IpcCallerAudio(pi, objects, condition, lifecycle, _config), framework, _config, log, clientState, interop);
-        _ipc.GuardsAvailableChanged += UpdateGuards;
-        _config.GuardsChanged += OnGuardsChanged;
-        _settings = new(_ipc, _config, pi, _shader, _vfx, _music);
+        _ipc.PlayerSyncChanged += UpdateGuards;
+        _config.GuardsChanged += UpdateGuards;
+        _settings = new(_ipc, _config, pi, _animationQueue, _shader, _vfx, _music);
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken)
@@ -60,8 +62,8 @@ public sealed partial class Plugin : IAsyncDalamudPlugin
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        _config.GuardsChanged -= OnGuardsChanged;
-        _ipc.GuardsAvailableChanged -= UpdateGuards;
+        _config.GuardsChanged -= UpdateGuards;
+        _ipc.PlayerSyncChanged -= UpdateGuards;
         _pi.UiBuilder.Draw -= _windows.Draw;
         _pi.UiBuilder.OpenConfigUi -= OpenSettings;
         _pi.UiBuilder.OpenMainUi -= Toggle;
@@ -80,6 +82,7 @@ public sealed partial class Plugin : IAsyncDalamudPlugin
             _music.Dispose();
             _vfx.Dispose();
             _shader.Dispose();
+            _animationQueue.Dispose();
             _ipc.Dispose();
             _windows.RemoveAllWindows();
             _settings.Dispose();
@@ -87,21 +90,20 @@ public sealed partial class Plugin : IAsyncDalamudPlugin
         await _config.DisposeAsync().ConfigureAwait(false);
     }
 
-    private void UpdateGuards(bool available)
-    {
-        var settings = _config.Current;
-        _shader.TrySetEnabled(available && settings.EnableShaderBufferGuard);
-        _vfx.TrySetEnabled(available && settings.EnableVfxPoolGuard);
-    }
-
-    private void OnGuardsChanged()
+    private void UpdateGuards()
     {
         _ = _framework.RunOnFrameworkThread(() =>
         {
-            if (!_disposed && _ipc.GuardsAvailable)
+            if (_disposed)
             {
-                UpdateGuards(true);
+                return;
             }
+
+            var active = _ipc.PlayerSyncActive;
+            var settings = _config.Current;
+            _animationQueue.TrySetEnabled(active && settings.EnableAnimationQueueGuard);
+            _shader.TrySetEnabled(active && settings.EnableShaderBufferGuard);
+            _vfx.TrySetEnabled(active && settings.EnableVfxPoolGuard);
         });
     }
 

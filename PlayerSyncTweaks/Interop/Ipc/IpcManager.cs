@@ -18,7 +18,9 @@ internal sealed class IpcManager : IDisposable
     private const int RefreshPending = 1;
     private const int UnloadPending = 2;
     private const int RefreshRunning = 4;
-    private static readonly Version MinimumVersion = new(1, 15, 7);
+    private const int StartupPending = 8;
+    private static readonly Version MinimumVersion = new(1, 15, 7, 1);
+    internal static readonly string Requirement = $"Enable PlayerSync {MinimumVersion} or later to use PlayerSync Tweaks.";
     private readonly IDalamudPluginInterface _pi;
     private readonly IFramework _framework;
     private readonly IGameInteropProvider _interop;
@@ -26,25 +28,27 @@ internal sealed class IpcManager : IDisposable
     private readonly IPluginLog _log;
     private readonly ICallGateSubscriber<object> _ready;
     private readonly INotificationManager _notifications;
+    private readonly IChatGui _chat;
     private readonly ITweaksIpcConsumer _client;
     private DisplayCullingManager? _display;
     private volatile bool _pairRowsAvailable;
+    private volatile bool _playerSyncActive;
     private int _pending;
     private volatile bool _disposed;
     private volatile ITweaksIpc? _tweaks;
 
-    internal bool GuardsAvailable { get; private set; }
-    internal event Action<bool>? GuardsAvailableChanged;
+    internal event Action? PlayerSyncChanged;
     internal event Action? PairRowsReady;
     internal event Func<bool, Task>? ResourceAvailabilityChanged;
     internal Func<ulong, bool>? PriorityPair { get; set; }
     private bool _resourcesAvailable;
     internal ITweaksIpc? Tweaks => _tweaks;
+    internal bool PlayerSyncActive => _playerSyncActive;
     internal bool Connected => _display != null;
     internal bool DisplayAvailable => _display?.Available == true;
-    internal string Status { get => Volatile.Read(ref field); private set => Volatile.Write(ref field, value); } = "Waiting for PlayerSync 1.15.7 or later.";
+    internal string Status { get => Volatile.Read(ref field); private set => Volatile.Write(ref field, value); } = Requirement;
 
-    internal IpcManager(IDalamudPluginInterface pi, IFramework framework, IGameInteropProvider interop, TweaksConfigService config, IPluginLog log, INotificationManager notifications)
+    internal IpcManager(IDalamudPluginInterface pi, IFramework framework, IGameInteropProvider interop, TweaksConfigService config, IPluginLog log, INotificationManager notifications, IChatGui chat)
     {
         _pi = pi;
         _framework = framework;
@@ -52,6 +56,7 @@ internal sealed class IpcManager : IDisposable
         _config = config;
         _log = log;
         _notifications = notifications;
+        _chat = chat;
         _client = TweaksIpc.CreateIpcClient(pi);
         _ready = pi.GetIpcSubscriber<object>("PlayerSync.Tweaks.Ready");
     }
@@ -60,7 +65,7 @@ internal sealed class IpcManager : IDisposable
     {
         _ready.Subscribe(OnReady);
         _pi.ActivePluginsChanged += OnActivePluginsChanged;
-        Refresh();
+        QueueRefresh(StartupPending);
     }
 
     private void OnActivePluginsChanged(IActivePluginsChangedEventArgs args)
@@ -100,9 +105,9 @@ internal sealed class IpcManager : IDisposable
             }
 
             var host = _pi.InstalledPlugins.FirstOrDefault(plugin => plugin.IsLoaded && string.Equals(plugin.InternalName, PlayerSync, StringComparison.Ordinal));
-            bool guards = host != null && _pi.GetIpcSubscriber<object>($"PlayerSync.Tweaks.{nameof(ITweaksIpc.GetPairUid)}").HasFunction;
             bool compatible = host?.Version >= MinimumVersion;
-            bool rows = guards && compatible && _pi.GetIpcSubscriber<object>($"PlayerSync.Tweaks.{nameof(ITweaksIpc.SetPairRowOverride)}").HasFunction;
+            bool hasPairLookup = compatible && _pi.GetIpcSubscriber<object>($"PlayerSync.Tweaks.{nameof(ITweaksIpc.GetPairUid)}").HasFunction;
+            bool rows = hasPairLookup && _pi.GetIpcSubscriber<object>($"PlayerSync.Tweaks.{nameof(ITweaksIpc.SetPairRowOverride)}").HasFunction;
             bool reload = (changes & UnloadPending) != 0;
             bool ready = rows && (!_pairRowsAvailable || reload);
             if (_disposed)
@@ -110,7 +115,13 @@ internal sealed class IpcManager : IDisposable
                 return;
             }
 
-            _tweaks = guards ? _client : null;
+            _tweaks = hasPairLookup ? _client : null;
+            if (_playerSyncActive != compatible)
+            {
+                _playerSyncActive = compatible;
+                PlayerSyncChanged?.Invoke();
+            }
+
             _pairRowsAvailable = rows;
             if (ready)
             {
@@ -132,16 +143,10 @@ internal sealed class IpcManager : IDisposable
                 }
             }
 
-            // older playersync builds still own both guards
-            bool available = host == null || guards;
-            if (!compatible)
-            {
-                Status = "Load PlayerSync 1.15.7 or later to use Display Priority.";
-            }
-
+            bool notify = !compatible && (changes & StartupPending) != 0 && (_pi.Reason & PluginLoadReason.Boot) == 0;
             bool reconnect = compatible ? reload || !Connected : Connected;
             var direct = reconnect && compatible ? ConnectDisplay() : null;
-            if (available == GuardsAvailable && (!reconnect || !Connected && direct == null))
+            if (!notify && (!reconnect || !Connected && direct == null))
             {
                 return;
             }
@@ -153,19 +158,15 @@ internal sealed class IpcManager : IDisposable
                     return;
                 }
 
-                if (available != GuardsAvailable)
+                if (notify)
                 {
-                    GuardsAvailable = available;
-                    GuardsAvailableChanged?.Invoke(available);
+                    _chat.Print($"PlayerSyncTweaks is not running as it requires a minimum version of at least {MinimumVersion} of PlayerSync to be active.");
                 }
 
-                if (reconnect)
+                Disconnect();
+                if (direct != null)
                 {
-                    Disconnect();
-                    if (direct != null)
-                    {
-                        _display = new(_framework, _interop, _config, _log, direct, this);
-                    }
+                    _display = new(_framework, _interop, _config, _log, direct, this);
                 }
             }).ConfigureAwait(false);
         }
@@ -276,6 +277,7 @@ internal sealed class IpcManager : IDisposable
     {
         _disposed = true;
         _pairRowsAvailable = false;
+        PlayerSyncChanged = null;
         PairRowsReady = null;
         ResourceAvailabilityChanged = null;
         PriorityPair = null;

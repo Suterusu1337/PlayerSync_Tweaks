@@ -6,6 +6,7 @@ namespace PlayerSyncTweaks.Configuration.Configurations;
 public sealed record TweaksConfig
 {
     public bool PreventGameCullingOfDirectPairs { get; set; } = true;
+    public bool EnableAnimationQueueGuard { get; set; } = true;
     public bool EnableShaderBufferGuard { get; set; } = true;
     public bool EnableVfxPoolGuard { get; set; } = true;
     public bool UseExperimentalAudio { get; set; } = true;

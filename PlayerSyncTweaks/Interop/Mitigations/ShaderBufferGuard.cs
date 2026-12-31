@@ -3,8 +3,6 @@ using Dalamud.Plugin.Services;
 using Dalamud.Utility.Signatures;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel;
 using System;
-using System.Security.Cryptography;
-using System.Threading;
 
 namespace PlayerSyncTweaks.Interop.Mitigations;
 
@@ -31,7 +29,7 @@ internal sealed unsafe class ShaderBufferGuard : IDisposable
             const int start = 0x78;
             const int end = 0x5CD;
             const string expectedHash = "20DAA6C9B2D1070749A2775336A7768D88965943FB09356B9FF6780E673FE2D5";
-            if (_hook != null && MatchesCode(sigScanner, _hook.Address, end - start, expectedHash, start))
+            if (_hook != null && MitigationUtils.MatchesCode(sigScanner, _hook.Address, end - start, expectedHash, start))
             {
                 _logger.Information("ShaderBufferGuard resolved at 0x{Address:X}.", _hook.Address);
 
@@ -48,6 +46,12 @@ internal sealed unsafe class ShaderBufferGuard : IDisposable
         _hook?.Dispose();
         _hook = null;
     }
+
+    public bool? IsEnabled => _hook?.IsEnabled;
+
+    public bool TrySetEnabled(bool enabled) => _hook.TrySetEnabled(enabled, _logger, nameof(ShaderBufferGuard));
+
+    public void Dispose() => _hook?.Dispose();
 
     private byte PrepareDrawDetour(byte* context, nint draw)
     {
@@ -115,31 +119,9 @@ internal sealed unsafe class ShaderBufferGuard : IDisposable
 
     private void LogMissingBuffer(uint id)
     {
-        var count = Interlocked.Increment(ref _caughtCount);
-        var now = Environment.TickCount64;
-        var next = Volatile.Read(ref _nextLogTickMs);
-        if (now >= next && Interlocked.CompareExchange(ref _nextLogTickMs, now + 5000, next) == next)
+        if (MitigationUtils.ShouldLog(ref _caughtCount, ref _nextLogTickMs, out var count))
         {
             _logger.Warning("Skipped a draw with missing pixel shader constant buffer 0x{BufferId:X} (total skipped: {Count}).", id, count);
         }
     }
-
-    public bool? IsEnabled => _hook?.IsEnabled;
-
-    public bool TrySetEnabled(bool enabled) => _hook.TrySetEnabled(enabled, _logger, nameof(ShaderBufferGuard));
-
-    private static bool MatchesCode(ISigScanner scanner, nint address, int length, string expectedHash, int start = 0)
-    {
-        var offset = address - scanner.Module.BaseAddress - scanner.TextSectionOffset;
-        if (offset < 0 || start < 0 || length <= 0 || offset + start + length > scanner.TextSectionSize)
-        {
-            return false;
-        }
-
-        var code = new ReadOnlySpan<byte>((byte*)scanner.TextSectionBase + offset + start, length);
-
-        return string.Equals(Convert.ToHexString(SHA256.HashData(code)), expectedHash, StringComparison.Ordinal);
-    }
-
-    public void Dispose() => _hook?.Dispose();
 }
