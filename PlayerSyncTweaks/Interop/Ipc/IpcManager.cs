@@ -4,6 +4,7 @@ using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Ipc.Exceptions;
 using Dalamud.Plugin.Services;
 using PlayerSyncTweaks.Configuration;
+using PlayerSyncTweaks.Services;
 using PlayerSyncTweaks.UI;
 using System;
 using System.Linq;
@@ -27,8 +28,7 @@ internal sealed class IpcManager : IDisposable
     private readonly TweaksConfigService _config;
     private readonly IPluginLog _log;
     private readonly ICallGateSubscriber<object> _ready;
-    private readonly INotificationManager _notifications;
-    private readonly IChatGui _chat;
+    private readonly NotificationService _notifications;
     private readonly ITweaksIpcConsumer _client;
     private DisplayCullingManager? _display;
     private volatile bool _pairRowsAvailable;
@@ -48,7 +48,7 @@ internal sealed class IpcManager : IDisposable
     internal bool DisplayAvailable => _display?.Available == true;
     internal string Status { get => Volatile.Read(ref field); private set => Volatile.Write(ref field, value); } = Requirement;
 
-    internal IpcManager(IDalamudPluginInterface pi, IFramework framework, IGameInteropProvider interop, TweaksConfigService config, IPluginLog log, INotificationManager notifications, IChatGui chat)
+    internal IpcManager(IDalamudPluginInterface pi, IFramework framework, IGameInteropProvider interop, TweaksConfigService config, IPluginLog log, NotificationService notifications)
     {
         _pi = pi;
         _framework = framework;
@@ -56,7 +56,6 @@ internal sealed class IpcManager : IDisposable
         _config = config;
         _log = log;
         _notifications = notifications;
-        _chat = chat;
         _client = TweaksIpc.CreateIpcClient(pi);
         _ready = pi.GetIpcSubscriber<object>("PlayerSync.Tweaks.Ready");
     }
@@ -160,7 +159,7 @@ internal sealed class IpcManager : IDisposable
 
                 if (notify)
                 {
-                    _chat.Print($"PlayerSyncTweaks is not running as it requires a minimum version of at least {MinimumVersion} of PlayerSync to be active.");
+                    _notifications.ShowChat($"Requires PlayerSync {MinimumVersion} or later to be active.", NotificationType.Info);
                 }
 
                 Disconnect();
@@ -264,7 +263,7 @@ internal sealed class IpcManager : IDisposable
             _log.Warning(ex, "Could not send notification to PlayerSync");
         }
 
-        _notifications.AddNotification(new Notification { Title = title, Content = message, Type = severity });
+        _notifications.ShowToast(title, message, severity);
     }
 
     private void Disconnect()

@@ -6,6 +6,7 @@ using PlayerSyncTweaks.Configuration;
 using PlayerSyncTweaks.Interop.Audio;
 using PlayerSyncTweaks.Interop.Ipc;
 using PlayerSyncTweaks.Interop.Mitigations;
+using PlayerSyncTweaks.Services;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -36,7 +37,7 @@ public sealed partial class Plugin : IAsyncDalamudPlugin
         _commands = commands;
         _framework = framework;
         _config = new(pi, log);
-        _ipc = new(pi, framework, interop, _config, log, notifications, chat);
+        _ipc = new(pi, framework, interop, _config, log, new NotificationService(chat, notifications));
         _animationQueue = new(log, interop, scanner);
         _shader = new(log, interop, scanner);
         _vfx = new(log, interop, framework, objects, condition, _ipc, new IpcCallerPenumbra(pi, log));
